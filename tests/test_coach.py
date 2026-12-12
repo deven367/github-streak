@@ -52,15 +52,15 @@ def test_active_dashboard_includes_record_weekday_and_mix():
         "Commits 62% · PRs 15%",
         "Rev 15% · Iss 8%",
         "Previous: 3d",
-        "Longest: 3d",
-        "Total runs: 2",
-        "Avg gap: 2.0d",
-        "Recent & Record Streaks",
-        "2026-12-06–2026-12-08",
+        "Longest:  3d",
+        "Runs:     2",
+        "Avg gap:  2.0d",
+        "RECENT & RECORD STREAKS",
+        "Dec 06 → Dec 08",
         "★ best",
     ):
         assert label in card
-    assert card.count("2026-12-06–2026-12-08") == 1
+    assert card.count("Dec 06 → Dec 08") == 1
     assert "\x1b" not in card
 
 

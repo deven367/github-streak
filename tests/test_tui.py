@@ -234,18 +234,18 @@ class Screen:
 def test_both_views_draw_at_supported_terminal_sizes(history, rows, cols, curses):
     state = TuiState(history)
     screen = Screen(rows, cols)
-    _draw(screen, curses, state, (0,) * 8, None)
+    _draw(screen, curses, state, (0,) * 9, None)
     for text in (
         "[1] Insights",
         "[2] Calendar",
-        "All Streak Runs",
-        "Weekday Reliability",
+        "ALL STREAK RUNS",
+        "WHERE STREAKS BREAK",
         "q Quit",
     ):
         assert text in screen.content()
     state.jump_to_selected_run_calendar()
-    _draw(screen, curses, state, (0,) * 8, None)
-    assert "Selected Day" in screen.content()
+    _draw(screen, curses, state, (0,) * 9, None)
+    assert "SELECTED DAY" in screen.content()
     assert "current streak" in screen.content()
     assert "q Quit" in screen.content()
     highlighted = [(value, attr) for _, _, value, attr in screen.writes if value == "◆"]
@@ -256,11 +256,15 @@ def test_both_views_draw_at_supported_terminal_sizes(history, rows, cols, curses
 def test_wide_insights_render_keeps_pace_tags_and_dates_unclipped(history, curses):
     state = TuiState(history)
     screen = Screen(24, 100)
-    _draw(screen, curses, state, (0,) * 8, None)
+    _draw(screen, curses, state, (0,) * 9, None)
     rendered = screen.content()
-    assert "2d / 3d best · 2d to beat best" in rendered
-    assert "2026-12-09–12-10 · at risk" in rendered
-    assert "2026-11-29–12-01 · ★ best" in rendered
+    assert "2 days" in rendered
+    assert "/ 3d best" in rendered
+    assert "2d to beat best" in rendered
+    assert "Dec 09 → Dec 10" in rendered
+    assert "at risk" in rendered
+    assert "Nov 29 → Dec 01" in rendered
+    assert "★ best" in rendered
 
 
 def test_wrapper_handles_resize_and_curses_edge_writes(history, monkeypatch, curses):
@@ -271,7 +275,7 @@ def test_wrapper_handles_resize_and_curses_edge_writes(history, monkeypatch, cur
 
     def write(y, x, value, attr):
         writes.append(value)
-        if "Weekday Reliability" in value:
+        if "WHERE STREAKS BREAK" in value:
             raise curses.error("edge")
         return original(y, x, value, attr)
 
@@ -290,8 +294,8 @@ def test_wrapper_handles_resize_and_curses_edge_writes(history, monkeypatch, cur
     monkeypatch.setattr(curses, "has_colors", lambda: False)
     assert run_tui(history, fetcher=Mock()) == 0
     assert "Terminal too small (min 60×18)" in writes
-    assert "Weekday Reliability" in writes
-    assert any("Selected Day" in value for value in writes)
+    assert "WHERE STREAKS BREAK" in writes
+    assert any("SELECTED DAY" in value for value in writes)
 
 
 @pytest.mark.parametrize("colors", [8, 256])
@@ -304,7 +308,7 @@ def test_palette_handles_and_uses_available_color_modes(monkeypatch, colors, cur
     init_pair = Mock()
     monkeypatch.setattr(curses, "init_pair", init_pair)
     monkeypatch.setattr(curses, "color_pair", lambda index: index)
-    assert _palette(curses) == tuple(range(1, 9))
-    assert init_pair.call_args_list[0] == call(1, 236 if colors == 256 else curses.COLOR_WHITE, -1)
+    assert _palette(curses) == tuple(range(1, 10))
+    assert init_pair.call_args_list[0] == call(1, 240 if colors == 256 else curses.COLOR_WHITE, -1)
     monkeypatch.setenv("NO_COLOR", "1")
-    assert _palette(curses) == (0,) * 8
+    assert _palette(curses) == (0,) * 9
