@@ -41,6 +41,13 @@ def test_active_dashboard_includes_record_weekday_and_mix():
     for label in (
         "@octocat · last 60d",
         "● ACTIVE · 2 today",
+        "STREAK & RECORD PACE",
+        "MOMENTUM & ACTIVITY",
+        "WHERE STREAKS BREAK",
+        "CONTRIBUTION MIX",
+        "DAYS",
+        "DATES",
+        "NOTE",
         "1 day / 3d best",
         "33%",
         "3d to beat best",
@@ -125,10 +132,44 @@ def test_card_borders_align_in_every_color_and_width(requested, expected):
     login = "界" * 39
     colored = format_coach(login, insights, color=True, width=requested)
     plain = format_coach(login, insights, color=False, width=requested)
-    assert "\x1b" in colored
+    assert "38;2;63;185;80" in colored
     assert ANSI.sub("", colored) == plain
     lines = plain.splitlines()
-    assert len(lines) == 24
+    assert len(lines) == 25
     assert all(_text_width(line) == expected and line[-1] in "╮│┤╯" for line in lines)
     assert "all-time" in lines[1]
     assert "\x1b" not in plain
+
+
+def test_short_run_bar_and_cross_year_dates_fit_at_minimum_width():
+    counts = {TODAY: 1, **{date(2025, 12, 1) + i * DAY: 4 for i in range(90)}}
+    insights = calculate_insights(counts, today=TODAY)
+    card = format_coach("a\n[b]\x1b", insights, width=64, color=False)
+    assert "@a[b] · all-time" in card
+    assert "Dec 01 '25 → Feb 28 '26" in card
+    assert "░" not in card and "\x1b" not in card
+    assert re.search(r"1d +━ +Dec 11 +active", card)
+    assert all(_text_width(line) == 64 for line in card.splitlines())
+
+
+def test_truecolor_palette_and_plain_text_parity():
+    insights = calculate_insights(
+        {TODAY: 1, TODAY - 2 * DAY: 1, TODAY - 3 * DAY: 2},
+        today=TODAY,
+        window_start=TODAY - 10 * DAY,
+        mix=ContributionMix(1, 1, 1, 1),
+    )
+    colored = format_coach("octocat", insights)
+    plain = format_coach("octocat", insights, color=False)
+    for rgb in (
+        "63;185;80",
+        "227;179;65",
+        "248;81;73",
+        "88;166;255",
+        "188;140;255",
+        "139;148;158",
+        "48;54;61",
+    ):
+        assert f"38;2;{rgb}" in colored
+    assert "◀" in plain and "━" in plain and "─" in plain
+    assert ANSI.sub("", colored) == plain == plain.rstrip()

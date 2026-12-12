@@ -1,11 +1,28 @@
-"""Inline Streak Coach terminal dashboard using pure standard-library ANSI."""
+"""Inline Streak Coach terminal dashboard rendered with Rich."""
 
 from __future__ import annotations
 
+import io
 import unicodedata
 from datetime import date
 
+from rich import box
+from rich.console import Console, Group
+from rich.panel import Panel
+from rich.rule import Rule
+from rich.table import Table
+from rich.text import Text
+
 from .streak import ContributionMix, Streak, StreakInsights, WeekdayStats
+
+GREEN = "#3fb950"
+AMBER = "#e3b341"
+RED = "#f85149"
+BLUE = "#58a6ff"
+PURPLE = "#bc8cff"
+MUTED = "#8b949e"
+BORDER = "#30363d"
+HEADING = "bold #f0f6fc"
 
 
 def format_countdown(seconds: int) -> str:
@@ -49,30 +66,16 @@ def _status(insights: StreakInsights, *, show_count: bool = True) -> tuple[str, 
     if insights.stats.at_risk:
         countdown = insights.seconds_left_today
         suffix = f" · {format_countdown(countdown)} left" if countdown is not None else ""
-        return "▲ AT RISK" + suffix, "33"
+        return "▲ AT RISK" + suffix, AMBER
     if insights.stats.current:
         suffix = f" · {insights.today_contributions} today" if show_count else ""
-        return "● ACTIVE" + suffix, "32"
-    return "○ INACTIVE", "90"
+        return "● ACTIVE" + suffix, GREEN
+    return "○ INACTIVE", MUTED
 
 
 def _progress(ratio: float, width: int) -> str:
     filled = round(max(0.0, min(1.0, ratio)) * width)
     return "━" * filled + "─" * (width - filled)
-
-
-def _progress_styled(ratio: float, width: int, fill_style: str, *, color: bool) -> str:
-    filled = round(max(0.0, min(1.0, ratio)) * width)
-    fill_part = "━" * filled
-    rest_part = "─" * (width - filled)
-    if not color:
-        return fill_part + rest_part
-    out = ""
-    if fill_part:
-        out += f"\x1b[{fill_style}m{fill_part}\x1b[0m"
-    if rest_part:
-        out += f"\x1b[90m{rest_part}\x1b[0m"
-    return out
 
 
 def _bar(ratio: float, width: int) -> str:
@@ -172,157 +175,78 @@ def _run_tags(run: Streak, insights: StreakInsights, gap: int | None) -> str:
     return " · ".join(tags)
 
 
-def _paint(text: str, style: str, *, color: bool) -> str:
-    return f"\x1b[{style}m{text}\x1b[0m" if color and style and text else text
+def _meter(ratio: float, width: int, color: str) -> Text:
+    line = Text(_progress(ratio, width), style=BORDER)
+    line.stylize(color, 0, line.plain.count("━"))
+    return line
 
 
-def _mix_bar_styled(parts: list[tuple[str, str]], *, color: bool) -> str:
-    styles = ("32", "36", "35", "33")
-    return "".join(
-        _paint(segment, style, color=color) for (_, segment), style in zip(parts, styles) if segment
-    )
-
-
-def format_coach(
-    login: str, insights: StreakInsights, *, color: bool = True, width: int = 76
-) -> str:
-    """Render a fixed-width card using the observed contribution history."""
-    width = min(96, max(64, width))
-    usable = width - 4
-    left_width = (usable - 3) // 2
-    right_width = usable - left_width - 3
-    border_c = "90"
-
-    def b(text: str) -> str:
-        return _paint(text, border_c, color=color)
-
-    def cell(value: str, size: int, style: str = "") -> str:
-        value = _clip(value, size)
-        padding = " " * (size - _text_width(value))
-        return _paint(value, style, color=color) + padding
-
-    def raw_cell(rendered: str, visible_len: int, size: int) -> str:
-        return rendered + " " * max(0, size - visible_len)
-
-    def row(value: str, style: str = "") -> str:
-        return f"{b('│')} {cell(value, usable, style)} {b('│')}"
-
-    def pair(left: str, right: str, left_style: str = "", right_style: str = "") -> str:
-        return (
-            f"{b('│')} {cell(left, left_width, left_style)} "
-            f"{b('│')} {cell(right, right_width, right_style)} {b('│')}"
-        )
-
+def _hero(insights: StreakInsights, width: int) -> list[Text]:
     stats = insights.stats
-    ref_year: int | None = stats.window_end.year if stats.window_end is not None else date.today().year
-    cur_style = "33" if stats.at_risk else "32"
-    current = _run_days(stats.current, insights)
-    if stats.current:
-        current = f"{current[:-1]} {'day' if current == '1d' else 'days'}"
-        current += f" / {_run_days(stats.longest, insights)} best"
-    else:
-        current = "0 days"
+    color = _status(insights)[1]
+    days = _run_days(stats.current, insights)[:-1] if stats.current else "0"
+    hero = Text(f"{days} {'day' if days == '1' else 'days'}", f"bold {color}")
+    if stats.longest:
+        hero.append(f" / {_run_days(stats.longest, insights)} best", MUTED)
+    meter = _meter(insights.record_progress, width - 5, color)
+    meter.append(f"{insights.record_progress:>5.0%}", color)
+    pace = Text(_record_pace(insights), BLUE if insights.at_personal_best else MUTED)
+    return [hero, meter, pace]
 
-    status, status_style = _status(insights)
-    scope = "all-time" if stats.history_complete else f"last {insights.window_days}d"
-    # The login normally comes from GitHub. Keep arbitrary caller-supplied text on one line.
-    safe_login = "".join(char for char in login if char.isprintable())
-    status_width = min(_text_width(status), usable // 2)
-    header_width = usable - status_width - 2
-    title = f"{_clip(f'@{safe_login}', header_width - _text_width(scope) - 3)} · {scope}"
 
-    top = b("╭" + "─" * (width - 2) + "╮")
-    split_top = b("├" + "─" * (left_width + 2) + "┬" + "─" * (right_width + 2) + "┤")
-    split_mid = b("├" + "─" * (left_width + 2) + "┼" + "─" * (right_width + 2) + "┤")
-    bottom = b("╰" + "─" * (width - 2) + "╯")
+def _weekday_lines(insights: StreakInsights, width: int) -> list[Text]:
+    lines = []
+    for day in insights.weekdays:
+        weak = day == insights.weakest_weekday
+        color = RED if weak else GREEN if day.active_rate >= 0.5 else AMBER
+        line = Text(day.name + " ", RED if weak else MUTED)
+        line.append(_meter(day.active_rate, width - 11, color))
+        line.append(" " + _weekday_label(day), color if day.total_days else MUTED)
+        if weak:
+            line.append(" ◀", RED)
+        lines.append(line)
+    lines.append(Text(_break_callout(insights), AMBER if insights.top_break_weekdays else MUTED))
+    return lines
 
-    prog_width = min(20, left_width - 5)
-    pct_label = f" {insights.record_progress:.0%}"
-    prog_rendered = _progress_styled(insights.record_progress, prog_width, cur_style, color=color)
-    prog_visible = prog_width + len(pct_label)
-    active_right = f"Active: {stats.active_days}/{insights.window_days}d · {insights.active_rate:.0%}"
 
-    lines = [
-        top,
-        f"{b('│')} {cell(title, header_width, '1')}  {cell(status, status_width, status_style)} {b('│')}",
-        split_top,
-        pair("STREAK & RECORD PACE", "MOMENTUM & ACTIVITY", "1", "1"),
-        pair(current, f"30d: {_momentum(insights)}", cur_style if stats.current else "90", ""),
-        (
-            f"{b('│')} {raw_cell(prog_rendered + pct_label, prog_visible, left_width)} "
-            f"{b('│')} {cell(active_right, right_width)} {b('│')}"
-        ),
-        pair(_record_pace(insights), f"Median streak: {insights.median_streak:g}d", "90", ""),
-        pair("", _peak(insights)),
-        split_mid,
-        pair("WEEKDAY RELIABILITY", "CONTRIBUTION MIX", "1", "1"),
-    ]
+def _mix_lines(insights: StreakInsights, width: int) -> list[Text]:
+    if not insights.mix or not insights.mix.total:
+        return [Text("No mix data", MUTED)]
+    parts = _mix_parts(insights.mix, width)
+    bar = Text()
+    labels = []
+    for (label, segment), color in zip(parts, (GREEN, BLUE, PURPLE, AMBER)):
+        bar.append(segment, color)
+        labels.append(Text(label, color))
+    joiner = Text(" · ", MUTED)
+    return [bar, joiner.join(labels[:2]), joiner.join(labels[2:])]
 
-    mix = insights.mix
-    right_rows: list[tuple[str, int, str | None]] = []
-    if mix is not None and mix.total:
-        parts = _mix_parts(mix, right_width)
-        bar_len = sum(len(seg) for _, seg in parts)
-        right_rows.append((_mix_bar_styled(parts, color=color), bar_len, None))
-        for i in (0, 2):
-            leg = " · ".join(label for label, _ in parts[i : i + 2])
-            right_rows.append((leg, _text_width(leg), ""))
-    else:
-        right_rows.append(("No mix data", len("No mix data"), "90"))
-    for text in (
-        f"Previous: {_run_days(stats.previous, insights)}",
-        f"Longest:  {_run_days(stats.longest, insights)}",
-        f"Runs:     {len(insights.runs)}",
-        f"Avg gap:  {insights.avg_gap:.1f}d" if insights.avg_gap is not None else "Avg gap:  —",
-    ):
-        right_rows.append((text, _text_width(text), ""))
-    while len(right_rows) < len(insights.weekdays):
-        right_rows.append(("", 0, ""))
 
-    weakest = insights.weakest_weekday
-    wd_bar_width = min(18, left_width - 12)
-    for day, (detail, detail_len, detail_style) in zip(insights.weekdays, right_rows):
-        is_weak = day == weakest
-        day_style = "31" if is_weak else ("33" if day.active_rate < 0.5 and day.total_days else "32")
-        marker = " ◀" if is_weak else ""
-        wd_bar = _progress_styled(day.active_rate, wd_bar_width, day_style, color=color)
-        pct = _weekday_label(day)
-        left_plain_len = 4 + wd_bar_width + 1 + len(pct) + len(marker)
-        left_rendered = (
-            f"{_paint(day.name, '31' if is_weak else '90', color=color)} "
-            f"{wd_bar} {_paint(pct + marker, '31' if is_weak else '', color=color)}"
-        )
-        right_cell = (
-            raw_cell(detail, detail_len, right_width)
-            if detail_style is None
-            else cell(detail, right_width, detail_style)
-        )
-        lines.append(
-            f"{b('│')} {raw_cell(left_rendered, left_plain_len, left_width)} "
-            f"{b('│')} {right_cell} {b('│')}"
-        )
-
-    heading = "─ RECENT & RECORD STREAKS "
-    # Build bottom junction of the 2-column section transitioning to full-width streaks list
-    if len(heading) <= left_width + 2:
-        runs_rule = b(
-            "├"
-            + heading
-            + "─" * (left_width + 2 - len(heading))
-            + "┴"
-            + "─" * (right_width + 2)
-            + "┤"
-        )
-    else:
-        runs_rule = b("├" + heading + "─" * (width - 2 - len(heading)) + "┤")
-
-    lines.extend(
-        [
-            pair(_break_callout(insights), "", "33" if insights.top_break_weekdays else "90", ""),
-            runs_rule,
-        ]
+def _run_cells(
+    run: Streak, insights: StreakInsights, gap: int | None, width: int
+) -> tuple[Text, Text, Text, Text]:
+    stats = insights.stats
+    color = BLUE if run == stats.longest else GREEN
+    if run == stats.current:
+        color = AMBER if stats.at_risk else GREEN
+    special = run in (stats.current, stats.longest)
+    ratio = run.length / stats.longest.length if stats.longest else 1
+    dates = _run_dates(run, (stats.window_end or date.today()).year)
+    note = Text(_run_tags(run, insights, gap), color if special else MUTED)
+    if run == stats.longest:
+        note.highlight_words(["★ best"], BLUE)
+    return (
+        Text(_run_days(run, insights), f"bold {color}" if special else "bold", justify="right"),
+        Text(_bar(ratio, width), color),
+        Text(dates),
+        note,
     )
 
+
+def _featured_runs(insights: StreakInsights, width: int) -> Table | Text:
+    stats = insights.stats
+    if not insights.runs:
+        return Text("No streaks yet", MUTED)
     featured = list(
         dict.fromkeys(
             run
@@ -330,37 +254,95 @@ def format_coach(
             if run is not None
         )
     )[:4]
-    if featured:
-        gap_by_run = dict(zip(insights.runs, insights.gaps_before))
-        ordered = sorted(featured, key=lambda run: run.end, reverse=True)
-        dates_list = [_run_dates(run, ref_year) for run in ordered]
-        date_col = max(15, max(len(d) for d in dates_list))
-        bar_width = max(6, min(16, usable - 6 - date_col - 16))
-        for run, dates in zip(ordered, dates_list):
-            ratio = run.length / stats.longest.length if stats.longest else 0.0
-            bar_str = _bar(ratio, bar_width)
-            days_txt = f"{_run_days(run, insights):>5}"
-            tags = _run_tags(run, insights, gap_by_run[run])
-            if run == stats.current:
-                bar_style = cur_style
-                tag_style = cur_style
-            elif run == stats.longest:
-                bar_style = "36"
-                tag_style = "36"
-            else:
-                bar_style = "32"
-                tag_style = "90"
-            tag_max = max(0, usable - (len(days_txt) + 2 + bar_width + 2 + date_col + 2))
-            clipped_tags = _clip(tags, tag_max)
-            line_visible = len(days_txt) + 2 + bar_width + 2 + date_col + 2 + _text_width(clipped_tags)
-            rendered = (
-                f"{_paint(days_txt, bar_style if run in (stats.current, stats.longest) else '1', color=color)}  "
-                f"{_paint(bar_str, bar_style, color=color)}  "
-                f"{dates:<{date_col}}  "
-                f"{_paint(clipped_tags, tag_style, color=color)}"
-            )
-            lines.append(f"{b('│')} {raw_cell(rendered, line_visible, usable)} {b('│')}")
-    else:
-        lines.append(row("No streaks yet", "90"))
-    lines.append(bottom)
-    return "\n".join(lines)
+    gaps = dict(zip(insights.runs, insights.gaps_before))
+    runs = Table.grid()
+    runs.add_column(width=6, justify="right")
+    # Allow 23 columns for a cross-year date range and six for cell padding.
+    bar_width = min(22, width - 52)
+    runs.add_column(width=bar_width + 4)
+    runs.add_column(width=width - bar_width - 27)
+    runs.add_column(width=17)
+    runs.add_row(*(Text(label, MUTED) for label in ("DAYS", "", "DATES", "NOTE")))
+    for run in sorted(featured, key=lambda run: run.end, reverse=True):
+        days, bar, dates, note = _run_cells(run, insights, gaps[run], bar_width)
+        bar.pad_left(2)
+        runs.add_row(days, bar, dates, note)
+    return runs
+
+
+def format_coach(
+    login: str, insights: StreakInsights, *, color: bool = True, width: int = 76
+) -> str:
+    """Render the inline dashboard, preserving terminal cell widths in plain text."""
+    width = min(96, max(64, width))
+    buf = io.StringIO()
+    # Rich needs both dimensions to honor an explicit width under TERM=dumb.
+    console = Console(
+        file=buf,
+        width=width,
+        height=25,
+        force_terminal=color,
+        no_color=not color,
+        color_system="truecolor" if color else None,
+        highlight=False,
+        soft_wrap=False,
+    )
+    usable = width - 4
+    left = (usable - 3) // 2
+    right = usable - left - 3
+    stats = insights.stats
+    status, accent = _status(insights)
+    scope = "all-time" if stats.history_complete else f"last {insights.window_days}d"
+    safe_login = "".join(char for char in login if char.isprintable())
+    name = _clip("@" + safe_login, usable - len(scope) - _text_width(status) - 5)
+    header = Table.grid(expand=True)
+    header.add_column(ratio=1)
+    header.add_column(justify="right")
+    header.add_row(
+        Text.assemble((name, HEADING), (f" · {scope}", MUTED)),
+        Text(status, f"bold {accent}"),
+    )
+
+    def pair(title: str, rows: list[Text], other: str, details: list[Text]) -> Table:
+        grid = Table.grid()
+        grid.add_column(width=left)
+        grid.add_column(width=3)
+        grid.add_column(width=right)
+        grid.add_row(
+            Group(Text(title, HEADING), *rows),
+            Text("\n".join([" │ "] * (1 + max(len(rows), len(details)))), BORDER),
+            Group(Text(other, HEADING), *details),
+        )
+        return grid
+
+    momentum = _momentum(insights)
+    recent = Text("30d: " + momentum)
+    if "▲" in momentum or "▼" in momentum:
+        recent.stylize(GREEN if "▲" in momentum else RED, recent.plain.index("·") + 2)
+    activity = [
+        recent,
+        Text(f"Active: {stats.active_days}/{insights.window_days}d · {insights.active_rate:.0%}"),
+        Text(f"Median streak: {insights.median_streak:g}d"),
+        Text(_peak(insights)),
+    ]
+    mix = _mix_lines(insights, right)
+    mix.append(Text())
+    gap = f"{insights.avg_gap:.1f}d" if insights.avg_gap is not None else "—"
+    for label, value in (
+        ("Previous:", _run_days(stats.previous, insights)),
+        ("Longest:", _run_days(stats.longest, insights)),
+        ("Runs:", str(len(insights.runs))),
+        ("Avg gap:", gap),
+    ):
+        mix.append(Text.assemble((f"{label:<10}", MUTED), value))
+    body = Group(
+        header,
+        Rule(style=BORDER),
+        pair("STREAK & RECORD PACE", _hero(insights, left), "MOMENTUM & ACTIVITY", activity),
+        Rule(style=BORDER),
+        pair("WHERE STREAKS BREAK", _weekday_lines(insights, left), "CONTRIBUTION MIX", mix),
+        Rule(Text("RECENT & RECORD STREAKS", HEADING), style=BORDER, align="left"),
+        _featured_runs(insights, usable),
+    )
+    console.print(Panel(body, box=box.ROUNDED, border_style=BORDER))
+    return buf.getvalue().rstrip()

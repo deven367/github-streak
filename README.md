@@ -4,7 +4,8 @@ Track current, previous, and longest GitHub contribution streaks from the comman
 
 ## Installation
 
-Requires Python 3.9 or later.
+Requires Python 3.9 or later. Installation includes Rich for the inline coach and Textual for
+Streak Studio.
 
 ```bash
 pip install github-streak
@@ -41,7 +42,7 @@ windows if the current or previous streak reaches the start of the window, up to
 
 ### Inline Streak Coach
 
-In an interactive terminal, `ghstreak` opens with an inline dashboard showing current streak
+In a terminal at least 64 columns wide, `ghstreak` prints a Rich dashboard showing current streak
 status, time left until local midnight when at risk, and progress toward your personal best.
 It compares your last 30 days with your daily average over the fetched window, counts how often
 you contributed on each weekday and which weekdays ended the most streaks, and shows your
@@ -51,22 +52,26 @@ Private and other contribution types can make the calendar total differ from the
 [GitHub GraphQL contributions collection](https://docs.github.com/en/graphql/reference/users#contributionscollection)
 
 Set `NO_COLOR=1` to disable color. Use `--plain` for the original streak summary, which is also
-the default when output is redirected or piped. `--json` gives you the summary and an `insights`
-object for scripts. Use one of `--tui`, `--plain`, and `--json` at a time.
+the default below 64 columns and when output is redirected or piped. `--json` gives you the
+summary and an `insights` object for scripts. Use one of `--tui`, `--plain`, and `--json` at a time.
 
 ### Streak Studio
 
-`ghstreak --tui [username]` opens a full-screen interface in an interactive terminal with Python's
-built-in curses support. Use `1`, `2`, or `Tab` to switch views.
+`ghstreak --tui [username]` opens a full-screen Textual dashboard. Click either tab or press
+`1`, `2`, or `Tab` to switch views. At 90 columns and wider, Insights places the streak coach
+beside the run table. In narrower terminals the table sits below the coach. Scroll down or
+press `↓` to navigate the runs, and press `1` to return to the top.
 
-| View | Keys |
+| View | Controls |
 | --- | --- |
-| `[1] Insights` | `↑` / `↓` or `k` / `j` to select a streak, `s` to sort by recency or length, `Enter` to open the selected streak in Calendar |
-| `[2] Calendar` | `←` / `→` to move a week, `↑` / `↓` to move a day, `[` / `]` or `p` / `n` to jump to an older or newer streak, `Enter` to select the cursor's streak in Insights |
+| `[1] Insights` | Click a row or use `↑` / `↓` or `k` / `j` to select a streak, `s` to sort by recency or length, `Enter` to open the selected streak in Calendar |
+| `[2] Calendar` | Click a day, use `←` / `→` or `h` / `l` to move a week, `↑` / `↓` or `k` / `j` to move a day, `[` / `]` or `p` / `n` to jump to an older or newer streak, `Enter` to select the cursor's streak in Insights |
 | Both views | `u` to enter a username with `Enter` or cancel with `Esc`, `a` to toggle the history window, `r` to refresh, `q` to quit |
 
-The Calendar pans as you move, highlights the selected streak, and explains the selected day
-below the heatmap. Switching back from all-time restores the original window, including
+The calendar pans as you move. Blue diamonds mark the selected streak, and the inspector
+shows the contribution count and streak position for the day under the cursor. The at-risk
+countdown updates every minute. You can keep navigating while Studio fetches a new user, changes
+the history window, or refreshes your data. Switching back from all-time restores the original window, including
 `--days` if supplied.
 
 A streak is a run of consecutive calendar days with at least one contribution. If you contributed

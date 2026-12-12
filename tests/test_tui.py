@@ -1,20 +1,18 @@
+import asyncio
 from dataclasses import replace
 from datetime import date, datetime, timedelta
+from threading import Event
 from unittest.mock import Mock, call
 
 import pytest
+from textual.widgets import DataTable, Input
 
 from ghstreak import ContributionHistory, ContributionMix, UserNotFoundError, calculate_insights
-from ghstreak.tui import TuiState, _calendar_viewport, _draw, _palette, run_tui
+from ghstreak.tui import StreakStudioApp, TuiState, UserSwitcher, _calendar_viewport, run_tui
 
 TODAY = date(2026, 12, 11)
 DAY = timedelta(days=1)
 NOW = datetime(2026, 12, 11, 19, 45)
-
-
-@pytest.fixture
-def curses():
-    return pytest.importorskip("curses")
 
 
 @pytest.fixture
@@ -207,108 +205,217 @@ def test_calendar_pans_to_cursor_in_any_viewport(history, width):
     assert _calendar_viewport(state, width)[0] == initial
 
 
-class Screen:
-    def __init__(self, rows, cols):
-        self.rows, self.cols = rows, cols
-        self.writes = []
+@pytest.mark.parametrize("size", [(110, 28), (72, 22), (90, 25)])
+def test_studio_layout_and_tabs(history, size):
+    async def exercise():
+        app = StreakStudioApp(history, fetcher=Mock())
+        async with app.run_test(size=size) as pilot:
+            assert app.focused is app.table
+            assert app.table.cursor_type == "row"
+            assert app.table.row_count == 4
+            assert app.table.get_row_at(0)[2].plain == "Dec 09 → Dec 10"
+            assert app.table.get_row_at(0)[3].plain == "at risk"
+            assert "★ best" in app.table.get_row_at(1)[3].plain
+            assert "░" not in app.table.get_row_at(0)[1].plain
+            assert not app.table.show_horizontal_scrollbar
+            left = app.insights_card.region
+            right = app.query_one("#runs").region
+            if size[0] >= 90:
+                assert left.right < right.x and left.y == right.y
+            else:
+                assert left.bottom < right.y and left.x == right.x
+            assert "WHERE STREAKS BREAK" in app.insights_card.render().plain
+            await pilot.press("2")
+            assert app.focused is app.calendar
+            assert "◆ selected streak" in app.calendar.render().plain
+            assert app.calendar.render().plain.count("◆") == 3
+            await pilot.press("1")
+            assert app.state.active_tab == "insights"
+            await pilot.press("tab")
+            assert app.state.active_tab == "calendar"
+            await pilot.press("tab", "q")
+        assert app.return_value == 0
 
-    def getmaxyx(self):
-        return self.rows, self.cols
-
-    def erase(self):
-        self.writes.clear()
-
-    def addstr(self, y, x, value, attr):
-        assert 0 <= y < self.rows
-        assert 0 <= x < x + len(value) < self.cols
-        self.writes.append((y, x, value, attr))
-
-    def refresh(self):
-        pass
-
-    def content(self):
-        return " ".join(value for _, _, value, _ in self.writes)
-
-
-@pytest.mark.parametrize(("rows", "cols"), [(18, 60), (24, 76), (18, 88), (19, 88), (24, 120)])
-def test_both_views_draw_at_supported_terminal_sizes(history, rows, cols, curses):
-    state = TuiState(history)
-    screen = Screen(rows, cols)
-    _draw(screen, curses, state, (0,) * 9, None)
-    for text in (
-        "[1] Insights",
-        "[2] Calendar",
-        "ALL STREAK RUNS",
-        "WHERE STREAKS BREAK",
-        "q Quit",
-    ):
-        assert text in screen.content()
-    state.jump_to_selected_run_calendar()
-    _draw(screen, curses, state, (0,) * 9, None)
-    assert "SELECTED DAY" in screen.content()
-    assert "current streak" in screen.content()
-    assert "q Quit" in screen.content()
-    highlighted = [(value, attr) for _, _, value, attr in screen.writes if value == "◆"]
-    assert len(highlighted) == 2
-    assert sum(bool(attr & curses.A_REVERSE) for _, attr in highlighted) == 1
+    asyncio.run(exercise())
 
 
-def test_wide_insights_render_keeps_pace_tags_and_dates_unclipped(history, curses):
-    state = TuiState(history)
-    screen = Screen(24, 100)
-    _draw(screen, curses, state, (0,) * 9, None)
-    rendered = screen.content()
-    assert "2 days" in rendered
-    assert "/ 3d best" in rendered
-    assert "2d to beat best" in rendered
-    assert "Dec 09 → Dec 10" in rendered
-    assert "at risk" in rendered
-    assert "Nov 29 → Dec 01" in rendered
-    assert "★ best" in rendered
+def test_sorting_jumps_and_selection_survive_resize(history):
+    async def exercise():
+        app = StreakStudioApp(history, fetcher=Mock())
+        async with app.run_test(size=(110, 28)) as pilot:
+            await pilot.press("down", "s")
+            assert app.state.sort_mode == "longest"
+            assert app.state.selected_run_index == app.table.cursor_row == 0
+            await pilot.press("j", "enter")
+            assert app.state.active_tab == "calendar"
+            run = app.state.insights.runs[2]
+            assert app.state.cursor_date == run.end
+            assert app.state.highlighted_run == run
+            await pilot.resize_terminal(72, 22)
+            await pilot.press("n", "enter")
+            assert app.state.active_tab == "insights"
+            assert app.table.cursor_row == app.state.selected_run_index == 0
+            assert app.state.selected_run() == app.state.insights.runs[1]
+            assert app.query_one("#cards").has_class("narrow")
+            assert app.table.region.y < 22
+
+    asyncio.run(exercise())
 
 
-def test_wrapper_handles_resize_and_curses_edge_writes(history, monkeypatch, curses):
-    screen = Screen(10, 40)
-    original = screen.addstr
-    screen.timeout = Mock()
-    writes = []
+@pytest.mark.parametrize("size", [(110, 28), (72, 22)])
+def test_scrub_and_hop_calendar(history, size):
+    async def exercise():
+        app = StreakStudioApp(history, fetcher=Mock())
+        async with app.run_test(size=size) as pilot:
+            await pilot.press("2")
+            for key, offset in [
+                ("left", 7),
+                ("up", 8),
+                ("down", 7),
+                ("right", 0),
+                ("[", 1),
+                ("[", 10),
+                ("]", 1),
+                ("p", 10),
+                ("n", 1),
+                ("h", 8),
+                ("k", 9),
+                ("j", 8),
+                ("l", 1),
+            ]:
+                await pilot.press(key)
+                assert app.state.cursor_date == TODAY - offset * DAY
+            await pilot.press("[", "[", "[")
+            start, weeks = app.calendar.viewport
+            assert start <= app.state.cursor_date.toordinal() < start + weeks * 7
+            await pilot.press("enter")
+            assert app.state.selected_run_index == app.table.cursor_row == 3
 
-    def write(y, x, value, attr):
-        writes.append(value)
-        if "WHERE STREAKS BREAK" in value:
-            raise curses.error("edge")
-        return original(y, x, value, attr)
-
-    keys = iter([curses.KEY_RESIZE, "2", "q"])
-
-    def get_wch():
-        key = next(keys)
-        if key == curses.KEY_RESIZE:
-            screen.rows, screen.cols = 18, 60
-        return key
-
-    screen.addstr = write
-    screen.get_wch = get_wch
-    monkeypatch.setattr(curses, "wrapper", lambda callback: callback(screen))
-    monkeypatch.setattr(curses, "curs_set", Mock(side_effect=curses.error("unsupported")))
-    monkeypatch.setattr(curses, "has_colors", lambda: False)
-    assert run_tui(history, fetcher=Mock()) == 0
-    assert "Terminal too small (min 60×18)" in writes
-    assert "WHERE STREAKS BREAK" in writes
-    assert any("SELECTED DAY" in value for value in writes)
+    asyncio.run(exercise())
 
 
-@pytest.mark.parametrize("colors", [8, 256])
-def test_palette_handles_and_uses_available_color_modes(monkeypatch, colors, curses):
-    monkeypatch.delenv("NO_COLOR", raising=False)
-    monkeypatch.setattr(curses, "has_colors", lambda: True)
-    monkeypatch.setattr(curses, "COLORS", colors, raising=False)
-    monkeypatch.setattr(curses, "COLOR_PAIRS", 64, raising=False)
-    monkeypatch.setattr(curses, "use_default_colors", Mock())
-    init_pair = Mock()
-    monkeypatch.setattr(curses, "init_pair", init_pair)
-    monkeypatch.setattr(curses, "color_pair", lambda index: index)
-    assert _palette(curses) == tuple(range(1, 10))
-    assert init_pair.call_args_list[0] == call(1, 240 if colors == 256 else curses.COLOR_WHITE, -1)
-    monkeypatch.setenv("NO_COLOR", "1")
-    assert _palette(curses) == (0,) * 9
+def test_mouse_tabs_rows_and_heatmap(history):
+    async def exercise():
+        app = StreakStudioApp(history, fetcher=Mock())
+        async with app.run_test(size=(110, 28)) as pilot:
+            assert await pilot.click(DataTable, offset=(3, 2))
+            assert app.state.selected_run_index == 1
+            assert await pilot.click("#calendar-tab")
+            assert app.state.active_tab == "calendar"
+            _, weeks = app.calendar.viewport
+            assert await pilot.click("#heatmap", offset=(4 + 2 * (weeks - 1), 5))
+            assert app.state.cursor_date == TODAY - DAY
+            assert "day 2 of 2d" in app.state.describe_cursor_day()
+            assert await pilot.click("#insights-tab")
+            assert app.state.active_tab == "insights"
+
+    asyncio.run(exercise())
+
+
+def test_user_switcher_and_api_recovery(history):
+    async def exercise():
+        target = replace(history, login="New-Octocat", counts={})
+        fetch = Mock(side_effect=[UserNotFoundError("Unknown user"), target])
+        app = StreakStudioApp(history, fetcher=fetch)
+        async with app.run_test(size=(110, 28)) as pilot:
+            await pilot.press("u")
+            assert isinstance(app.screen, UserSwitcher)
+            await pilot.press("q", "escape")
+            assert app.focused is app.table
+            await pilot.press("u", "space", "enter")
+            fetch.assert_not_called()
+            await pilot.press("u", "b", "a", "d", "enter")
+            await app.workers.wait_for_complete()
+            assert app.state.history == history
+            assert app.state.status_message == "Error: Unknown user"
+            assert app.query_one("#feedback").display
+            await pilot.press("u")
+            app.screen.query_one(Input).value = " @New-Octocat "
+            await pilot.press("enter")
+            await app.workers.wait_for_complete()
+            assert app.state.history == target
+            assert not app.query_one("#feedback").display
+            assert app.query_one("#empty").display
+            assert app.table.row_count == 0
+            assert fetch.call_args_list == [
+                call("bad", days=None, all_time=False),
+                call("New-Octocat", days=None, all_time=False),
+            ]
+
+    asyncio.run(exercise())
+
+
+def test_scope_and_refresh_with_custom_window(history):
+    async def exercise():
+        fetch = Mock(side_effect=[ValueError("bad scope"), history, history, history])
+        app = StreakStudioApp(history, days=90, fetcher=fetch)
+        async with app.run_test(size=(72, 22)) as pilot:
+            for key, expected in [("a", False), ("a", True), ("r", True), ("a", False)]:
+                await pilot.press(key)
+                await app.workers.wait_for_complete()
+                assert app.state.all_time == expected
+            assert fetch.call_args_list == [
+                call("Octocat", days=None, all_time=True),
+                call("Octocat", days=None, all_time=True),
+                call("Octocat", days=None, all_time=True),
+                call("Octocat", days=90, all_time=False),
+            ]
+
+    asyncio.run(exercise())
+
+
+def test_navigation_during_slow_refresh_and_stale_result(history):
+    started, release, finished = Event(), Event(), Event()
+
+    def fetch(login, *, days, all_time):
+        if not all_time:
+            started.set()
+            release.wait(5)
+            finished.set()
+            return replace(history, counts={})
+        return history
+
+    async def exercise():
+        app = StreakStudioApp(history, fetcher=fetch)
+        async with app.run_test(size=(110, 28)) as pilot:
+            try:
+                await pilot.press("r")
+                assert await asyncio.to_thread(started.wait, 2)
+                assert app.state.status_message == "Loading @Octocat…"
+                await pilot.press("2", "left")
+                assert app.state.cursor_date == TODAY - 7 * DAY
+                await pilot.press("a")
+                assert app.state.all_time
+            finally:
+                release.set()
+            assert await asyncio.to_thread(finished.wait, 2)
+            await pilot.pause()
+            assert app.state.history == history
+
+    asyncio.run(exercise())
+
+
+def test_countdown_updates_without_refetch(history, monkeypatch):
+    async def exercise():
+        clock = Mock()
+        monkeypatch.setattr("ghstreak.tui.datetime", clock)
+        clock.now.return_value.astimezone.return_value = NOW
+        app = StreakStudioApp(history, fetcher=Mock())
+        async with app.run_test():
+            assert "4h 15m left" in app.state.describe_cursor_day()
+            clock.now.return_value.astimezone.return_value = NOW + timedelta(minutes=1)
+            app._tick()
+            assert "4h 14m left" in app.state.describe_cursor_day()
+            app.fetcher.assert_not_called()
+
+    asyncio.run(exercise())
+
+
+def test_wrapper_clean_exit(history, monkeypatch):
+    studio = Mock()
+    studio.return_value.run.return_value = None
+    monkeypatch.setattr("ghstreak.tui.StreakStudioApp", studio)
+    fetch = Mock()
+    assert run_tui(history, fetcher=fetch, days=90) == 0
+    studio.assert_called_once_with(history, fetcher=fetch, all_time=False, days=90)
+    studio.return_value.run.assert_called_once_with()

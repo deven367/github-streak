@@ -198,24 +198,29 @@ def test_plain_flag_uses_original_text_even_in_a_tty(fetch, monkeypatch, capsys)
     assert capsys.readouterr().out.startswith("GitHub contributions for Octocat\n")
 
 
+@pytest.mark.parametrize("width", [64, 67, 110])
 @pytest.mark.parametrize("no_color", [False, True])
-def test_default_tty_shows_coach_and_honors_color_and_width(fetch, monkeypatch, capsys, no_color):
+def test_default_tty_shows_coach_and_honors_color_and_width(
+    fetch, monkeypatch, capsys, no_color, width
+):
     monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
-    monkeypatch.setattr(shutil, "get_terminal_size", Mock(return_value=os.terminal_size((67, 24))))
+    monkeypatch.setattr(
+        shutil, "get_terminal_size", Mock(return_value=os.terminal_size((width, 24)))
+    )
     if no_color:
         monkeypatch.setenv("NO_COLOR", "1")
     else:
         monkeypatch.delenv("NO_COLOR", raising=False)
     assert main([]) == 0
     output = capsys.readouterr().out
-    assert ("╭" + "─" * 65 + "╮") in output
+    assert ("╭" + "─" * (min(96, width) - 2) + "╮") in output
     assert "@Octocat" in output
     assert ("\x1b" not in output) == no_color
 
 
 def test_narrow_tty_falls_back_to_plain_text(fetch, monkeypatch, capsys):
     monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
-    monkeypatch.setattr(shutil, "get_terminal_size", Mock(return_value=os.terminal_size((55, 24))))
+    monkeypatch.setattr(shutil, "get_terminal_size", Mock(return_value=os.terminal_size((63, 24))))
     assert main([]) == 0
     output = capsys.readouterr().out
     assert output.startswith("GitHub contributions for Octocat\n")
