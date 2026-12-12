@@ -1,21 +1,23 @@
 [build-system]
-requires = ["setuptools>=61.0", "wheel"]
+requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "github-streak"
-version = "0.1.1"
+version = "0.2.0"
 description = "CLI tool to track your GitHub contribution streaks"
 readme = "README.md"
 authors = [{name = "Deven Mistry"}]
-requires-python = ">=3.7"
+license = {file = "LICENSE"}
+requires-python = ">=3.9"
 classifiers = [
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.7",
-    "Programming Language :: Python :: 3.8",
     "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Operating System :: OS Independent",
     "License :: OSI Approved :: MIT License",
 ]
@@ -24,9 +26,22 @@ dependencies = [
     "python-dotenv>=0.19.0",
 ]
 
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "ruff>=0.6"]
+
 [project.urls]
 Homepage = "https://github.com/deven367/github-streak"
 Repository = "https://github.com/deven367/github-streak"
 
 [project.scripts]
-ghstreak = "ghstreak.streak:main"
+ghstreak = "ghstreak.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["ghstreak*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py39"
+line-length = 100

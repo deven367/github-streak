@@ -1,44 +1,111 @@
 # ghstreak
 
-A simple CLI tool to track your GitHub contribution streaks.
+Track current, previous, and longest GitHub contribution streaks from the command line or Python.
 
 ## Installation
+
+Requires Python 3.9 or later.
 
 ```bash
 pip install github-streak
 ```
 
-## Usage
-
-```bash
-ghstreak <github_username>
-```
-
-Example:
-
-```bash
-ghstreak deven367
-```
-
 ## Authentication
 
-For higher API rate limits, set your GitHub token as an environment variable:
+GitHub's GraphQL API requires a token. Set `GITHUB_TOKEN` or `GH_TOKEN` in your environment,
+add one to a local `.env` file for the CLI, or sign in with `gh auth login`. The CLI loads
+`.env` from the current directory or its parents without overwriting existing environment
+variables. Credential lookup checks `GITHUB_TOKEN`, then `GH_TOKEN`, then `gh auth token`.
+
+Your token's access and the profile owner's private contribution settings determine which private
+contributions GitHub includes. GitHub can show anonymized counts for private contributions.
+[GitHub contribution visibility](https://docs.github.com/en/account-and-profile/concepts/contributions-on-your-profile#public-and-private-repository-activity)
+
+## CLI
 
 ```bash
-export GITHUB_TOKEN=your_token_here
+ghstreak                        # authenticated GitHub account
+ghstreak octocat
+ghstreak octocat --days 90      # 90 calendar days including today
+ghstreak octocat --all-time
+ghstreak --tui octocat         # interactive Streak Studio
+ghstreak octocat --plain       # plain-text streak summary
+ghstreak --json
+ghstreak --version
 ```
 
-You can create a personal access token at: <https://github.com/settings/tokens>
+`python -m ghstreak` accepts the same options. The default looks back 365 days and fetches older
+windows if the current or previous streak reaches the start of the window, up to 10 windows.
+`--all-time` fetches up to 30 windows and stops when GitHub reports no earlier activity.
+`--days` and `--all-time` are mutually exclusive.
 
-## Output
+### Inline Streak Coach
 
-The tool displays:
+In an interactive terminal, `ghstreak` opens with an inline dashboard showing current streak
+status, time left until local midnight when at risk, and progress toward your personal best.
+It compares your last 30 days with your daily average over the fetched window, counts how often
+you contributed on each weekday and which weekdays ended the most streaks, and shows your
+peak day, median streak, and average gap. The contribution mix shows the share of visible commits,
+pull requests, reviews, and issues. GitHub returns those counts with the calendar in the same request.
+Private and other contribution types can make the calendar total differ from the mix total.
+[GitHub GraphQL contributions collection](https://docs.github.com/en/graphql/reference/users#contributionscollection)
 
-- Your current contribution streak (consecutive days with contributions)
-- Your previous streak (if applicable) and when it ended
+Set `NO_COLOR=1` to disable color. Use `--plain` for the original streak summary, which is also
+the default when output is redirected or piped. `--json` gives you the summary and an `insights`
+object for scripts. Use one of `--tui`, `--plain`, and `--json` at a time.
 
-## Requirements
+### Streak Studio
 
-- Python >= 3.7
-- requests >= 2.25.0
-- python-dotenv >= 0.19.0
+`ghstreak --tui [username]` opens a full-screen interface in an interactive terminal with Python's
+built-in curses support. Use `1`, `2`, or `Tab` to switch views.
+
+| View | Keys |
+| --- | --- |
+| `[1] Insights` | `↑` / `↓` or `k` / `j` to select a streak, `s` to sort by recency or length, `Enter` to open the selected streak in Calendar |
+| `[2] Calendar` | `←` / `→` to move a week, `↑` / `↓` to move a day, `[` / `]` or `p` / `n` to jump to an older or newer streak, `Enter` to select the cursor's streak in Insights |
+| Both views | `u` to enter a username with `Enter` or cancel with `Esc`, `a` to toggle the history window, `r` to refresh, `q` to quit |
+
+The Calendar pans as you move, highlights the selected streak, and explains the selected day
+below the heatmap. Switching back from all-time restores the original window, including
+`--days` if supplied.
+
+A streak is a run of consecutive calendar days with at least one contribution. If you contributed
+yesterday, your streak stays current and is marked at risk until you contribute today. If you also
+missed yesterday, the most recent run becomes the previous streak. Ties for longest streak go to the
+more recent run.
+
+A `+` marks a current or previous streak that might extend beyond the fetched history. When the
+history is incomplete, the longest streak is reported for the fetched date range. JSON output includes
+the streak dates and lengths, truncation flags, history window, and contribution totals.
+
+## Python API
+
+```python
+from ghstreak import calculate_insights, fetch_contribution_history
+
+history = fetch_contribution_history("octocat")
+insights = calculate_insights(
+    history.counts,
+    today=history.today,
+    window_start=history.window_start,
+    history_complete=history.history_complete,
+    mix=history.mix,
+)
+stats = insights.stats
+print(stats.current.length if stats.current else 0)
+```
+
+Use `normalize_days()` to convert your own date/count rows before calling `calculate_streaks()`.
+`get_contributions(username, days=365)` and `analyze_streaks(rows)` remain available for callers
+that use lists and dictionaries. The library reads credentials from the environment or GitHub CLI,
+and accepts an explicit `token=` for fetches.
+
+## Development
+
+```bash
+pip install -e '.[dev]'
+pytest
+ruff check ghstreak tests
+```
+
+The test suite uses mocked GitHub responses and GitHub CLI calls.
