@@ -1,0 +1,199 @@
+:root {
+  color-scheme: dark;
+  --background: #0a0e11;
+  --muted: #acb6bf;
+  --green: #69ec91;
+  --width: min(88%, 1040px);
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: #f4f7f9;
+  font: 16px/1.5 Arial, sans-serif;
+}
+
+header, .intro, .gallery, footer {
+  width: var(--width);
+  margin: auto;
+}
+
+header, header strong, header a, footer, .intro, #install {
+  display: flex;
+  align-items: center;
+}
+
+header {
+  gap: clamp(18px, 3.4vw, 40px);
+  padding-block: clamp(20px, 3vw, 35px);
+  font-weight: bold;
+}
+
+header strong {
+  margin-right: auto;
+  gap: .36em;
+  font: bold clamp(20px, 2.4vw, 28px)/1 monospace;
+  letter-spacing: -.06em;
+}
+
+header img {
+  width: 1em;
+  height: auto;
+  image-rendering: pixelated;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+  gap: .45em;
+}
+
+button {
+  color: inherit;
+  background: none;
+  font: inherit;
+  padding: 0;
+  border: none;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 4px;
+}
+
+a:hover, h1 span, #install span, #feedback {
+  color: var(--green);
+}
+
+.hero {
+  background: url("assets/forest.png") center bottom / max(100%, 980px) min(21vw, 265px) no-repeat,
+    linear-gradient(transparent 50%, #11252a 91%, var(--background));
+  image-rendering: pixelated;
+}
+
+.intro {
+  position: relative;
+  padding-block: min(5.4vw, 64px) min(12vw, 142px);
+}
+
+h1 {
+  margin: 0;
+  font-size: min(5.15vw, 61px);
+  line-height: 1.07;
+  letter-spacing: -.055em;
+}
+
+.intro p {
+  max-width: 23em;
+  margin: 1.1em 0 1.4em;
+  font-size: min(1.84vw, 21px);
+  color: var(--muted);
+}
+
+.flame {
+  position: absolute;
+  width: 51%;
+  right: -3.5%;
+  top: 7%;
+  height: auto;
+  image-rendering: auto;
+}
+
+#install {
+  gap: .65em;
+  font-size: clamp(14px, 1.62vw, 19px);
+  border: 1px solid #353f46;
+  background: #161e23;
+  border-radius: .55em;
+  padding: .75em 1em;
+}
+
+#install:hover { border-color: var(--green); }
+#install svg { margin-left: .6em; }
+#feedback { position: absolute; font-size: 14px; margin-top: .5em; }
+
+.tabs {
+  border-bottom: 1px solid #293136;
+}
+
+.tabs button {
+  border-bottom: 2px solid transparent;
+  margin-right: 3%;
+  padding: .8em 0;
+  color: var(--muted);
+  font-weight: bold;
+}
+
+.tabs button[aria-pressed="true"], .tabs button:hover {
+  color: var(--green);
+  border-color: currentColor;
+}
+
+.shot:not([hidden]) {
+  display: block;
+  margin: 1.4em auto 0;
+  cursor: zoom-in;
+}
+
+.shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+}
+
+#coach { max-width: 800px; }
+
+dialog {
+  max-width: 98vw;
+  max-height: 94dvh;
+  background: #0d1117;
+  cursor: zoom-out;
+  padding: 0;
+  border: 0;
+}
+
+dialog::backdrop { background: #02080bdd; }
+dialog img { display: block; width: clamp(880px, 96vw, 1600px); }
+
+dialog button {
+  position: sticky;
+  top: 0;
+  left: 0;
+  padding: .5em 1em;
+  background: #22313a;
+}
+
+footer {
+  justify-content: space-between;
+  margin-block: 2.2em;
+  color: var(--muted);
+  font-size: .94em;
+}
+
+@media (max-width: 760px) {
+  header, .tabs { font-size: 14px; }
+  .hero { background-size: 100% auto, auto; }
+  .intro {
+    flex-direction: column;
+    padding-block: 6vw 3vw;
+    text-align: center;
+  }
+
+  h1 { font-size: min(9vw, 48px); }
+  .intro p { font-size: clamp(15px, 3.65vw, 18px); }
+  #install { margin: auto; font-size: clamp(12px, 3.5vw, 17px); }
+  #feedback { width: 100%; left: 0; }
+
+  .flame {
+    position: static;
+    width: min(70vw, 340px);
+    margin-top: 2em;
+  }
+
+  .tabs { text-align: center; }
+  .tabs button { margin-inline: 2%; }
+  .shot:not([hidden]) { margin-top: 1em; }
+  footer { font-size: clamp(12px, 2.8vw, 14px); }
+}

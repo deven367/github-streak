@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ghstreak — GitHub streaks in your terminal</title>
+    <meta name="description" content="Track your current, previous, and longest GitHub contribution streaks from the command line. Explore your activity in Streak Studio or use the Python API.">
+    <meta name="theme-color" content="#0a0e11">
+    <link rel="icon" href="assets/mark.png">
+    <link rel="stylesheet" href="style.css">
+    <script defer src="site.js"></script>
+  </head>
+  <body>
+    <header>
+      <strong><img src="assets/mark.png" width="27" height="31" alt="">ghstreak</strong>
+      <a href="https://github.com/deven367/github-streak#readme">Docs ↗</a>
+      <a href="https://github.com/deven367/github-streak">
+        <svg aria-hidden="true" viewBox="0 0 16 16" width="17" height="17" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38v-1.49c-2.22.48-2.69-1.07-2.69-1.07-.37-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.22.82 1.22.82.71 1.22 1.87.87 2.33.67.07-.51.28-.87.51-1.07-1.78-.2-3.65-.89-3.65-3.96 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82A7.65 7.65 0 0 1 8 3.73c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.08-1.87 3.75-3.66 3.95.29.25.55.74.55 1.49v2.32c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg>
+        GitHub
+      </a>
+    </header>
+    <main>
+      <section class="hero">
+        <div class="intro">
+          <div>
+            <h1>Your GitHub streak,<br><span>in the terminal.</span></h1>
+            <p>See your current streak, check your personal best, and find the days you tend to miss.</p>
+            <button id="install" aria-label="Copy install command">
+              <span aria-hidden="true">$</span>
+              <code>pip install github-streak</code>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                <rect x="9" y="9" width="12" height="12" rx="2"/>
+                <path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"/>
+              </svg>
+            </button>
+            <div id="feedback" role="status"></div>
+          </div>
+          <img class="flame" src="assets/blocks.png" width="1200" height="838" alt="">
+        </div>
+      </section>
+
+      <section class="gallery" aria-label="Screenshots with sample data">
+        <div class="tabs" role="group" aria-label="Choose a screenshot" hidden>
+          <button aria-pressed="true" aria-controls="insights">Insights</button>
+          <button aria-pressed="false" aria-controls="calendar">Calendar</button>
+          <button aria-pressed="false" aria-controls="coach">Inline coach</button>
+        </div>
+        <a id="insights" class="shot" href="assets/insights.png">
+          <img src="assets/insights.png" width="2574" height="1369" alt="Streak Studio Insights shows a 21-day streak, weekday patterns, and a table of recent runs.">
+        </a>
+        <a id="calendar" class="shot" href="assets/calendar.png">
+          <img src="assets/calendar.png" width="2574" height="1125" alt="The contribution calendar highlights a 21-day streak with blue diamonds.">
+        </a>
+        <a id="coach" class="shot" href="assets/coach.png">
+          <img src="assets/coach.png" width="1892" height="1320" alt="Inline Streak Coach shows progress toward a 34-day record and a breakdown of contribution types.">
+        </a>
+      </section>
+    </main>
+    <footer>
+      <span>Python 3.9+ &nbsp; · &nbsp; MIT license</span>
+      <a href="https://github.com/deven367/github-streak#authentication">Setup guide ↗</a>
+    </footer>
+    <dialog aria-label="Enlarged screenshot">
+      <button autofocus>Close ×</button>
+      <img alt="">
+    </dialog>
+  </body>
+</html>

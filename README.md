@@ -1,15 +1,40 @@
 # ghstreak
 
-Track current, previous, and longest GitHub contribution streaks from the command line or Python.
+[![Tests](https://github.com/deven367/github-streak/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/deven367/github-streak/actions/workflows/tests.yml)
+[![Release](https://img.shields.io/github/v/release/deven367/github-streak)](https://github.com/deven367/github-streak/releases/latest)
+
+[ghstreak](https://stilltrying.io/github-streak/) tracks your current, previous, and longest
+GitHub contribution streaks from the command line or Python.
 
 ## Installation
-
-Requires Python 3.9 or later. Installation includes Rich for the inline coach and Textual for
-Streak Studio.
 
 ```bash
 pip install github-streak
 ```
+
+Requires Python 3.9 or later. Sign in with `gh auth login` or set `GITHUB_TOKEN`.
+
+![Streak Studio Insights showing a 21-day streak, weekday patterns, and recent runs](https://raw.githubusercontent.com/deven367/github-streak/main/docs/assets/insights.png)
+
+**Streak Studio** · Run `ghstreak --tui` to explore your streaks. Press `2` to see the calendar.
+
+<details>
+<summary>Calendar</summary>
+
+![Contribution calendar with blue diamonds marking the selected 21-day streak](https://raw.githubusercontent.com/deven367/github-streak/main/docs/assets/calendar.png)
+
+</details>
+
+<details>
+<summary>Inline coach</summary>
+
+Run `ghstreak` for a quick summary in your terminal.
+
+![Inline coach showing progress toward a 34-day record and contribution types](https://raw.githubusercontent.com/deven367/github-streak/main/docs/assets/coach.png)
+
+</details>
+
+_Screenshots use sample data._
 
 ## Authentication
 
