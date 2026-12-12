@@ -32,7 +32,7 @@ body {
   font: 16px/1.5 Arial, sans-serif;
 }
 
-header, .intro, .gallery, footer {
+header, .intro, footer {
   width: var(--width);
   margin: auto;
 }
@@ -149,6 +149,19 @@ h1 {
 #install span { color: #69ec91; }
 #install svg { margin-left: .6em; }
 #feedback { position: absolute; font-size: 14px; margin-top: .5em; }
+
+.gallery {
+  padding-inline: calc((100% - var(--width)) / 2);
+}
+
+:root:not([data-theme="dark"]) .gallery {
+  /* Continue the foreground color of the hills behind the screenshots. */
+  background: #183d34;
+  padding-bottom: clamp(24px, 3vw, 40px);
+  --muted: #c2d3c7;
+  --green: #fff6db;
+  --border: #406457;
+}
 
 .tabs {
   border-bottom: 1px solid var(--border);
