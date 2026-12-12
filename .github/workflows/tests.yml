@@ -25,4 +25,4 @@ jobs:
       - name: Lint with Ruff
         run: uv run --no-project --with ruff ruff check ghstreak tests
       - name: Run pytest
-        run: uv run --no-project --with pytest --with requests --with python-dotenv --with rich --with textual pytest -q
+        run: uv run --isolated --no-project --with ".[dev]" python -m pytest -q
