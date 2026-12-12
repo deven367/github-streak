@@ -5,19 +5,39 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>ghstreak — GitHub streaks in your terminal</title>
     <meta name="description" content="Track your current, previous, and longest GitHub contribution streaks from the command line. Explore your activity in Streak Studio or use the Python API.">
-    <meta name="theme-color" content="#0a0e11">
+    <meta name="theme-color" content="#fffdf7">
+    <script>
+      // Apply the saved theme before the first paint, even on a slow connection.
+      const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+      let preference;
+      try {
+        preference = localStorage.getItem("ghstreak.theme");
+      } catch {
+        // Storage can be disabled in private browsing.
+      }
+      document.documentElement.dataset.theme = preference || (systemDark.matches ? "dark" : "light");
+    </script>
     <link rel="icon" href="assets/mark.png">
-    <link rel="stylesheet" href="style.css">
-    <script defer src="site.js"></script>
+    <link rel="stylesheet" href="style.css?v=2">
+    <script defer src="site.js?v=2"></script>
   </head>
   <body>
     <header>
       <strong><img src="assets/mark.png" width="27" height="31" alt="">ghstreak</strong>
       <a href="https://github.com/deven367/github-streak#readme">Docs ↗</a>
-      <a href="https://github.com/deven367/github-streak">
+      <a href="https://github.com/deven367/github-streak" aria-label="GitHub">
         <svg aria-hidden="true" viewBox="0 0 16 16" width="17" height="17" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38v-1.49c-2.22.48-2.69-1.07-2.69-1.07-.37-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.22.82 1.22.82.71 1.22 1.87.87 2.33.67.07-.51.28-.87.51-1.07-1.78-.2-3.65-.89-3.65-3.96 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82A7.65 7.65 0 0 1 8 3.73c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.08-1.87 3.75-3.66 3.95.29.25.55.74.55 1.49v2.32c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg>
-        GitHub
+        <span>GitHub</span>
       </a>
+      <button id="theme" hidden>
+        <svg class="sun" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <circle cx="12" cy="12" r="4"/>
+          <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/>
+        </svg>
+        <svg class="moon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+          <path d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z"/>
+        </svg>
+      </button>
     </header>
     <main>
       <section class="hero">

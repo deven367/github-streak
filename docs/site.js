@@ -1,3 +1,30 @@
+const themeButton = document.querySelector("#theme");
+const root = document.documentElement;
+
+function applyTheme(theme) {
+  root.dataset.theme = theme;
+  const next = theme === "dark" ? "light" : "dark";
+  themeButton.title = `Switch to ${next} mode`;
+  themeButton.setAttribute("aria-label", themeButton.title);
+  document.querySelector('meta[name="theme-color"]').content =
+    getComputedStyle(root).getPropertyValue("--background").trim();
+}
+
+applyTheme(root.dataset.theme);
+themeButton.hidden = false;
+systemDark.addEventListener("change", () => {
+  if (!preference) applyTheme(systemDark.matches ? "dark" : "light");
+});
+themeButton.addEventListener("click", () => {
+  preference = root.dataset.theme === "dark" ? "light" : "dark";
+  applyTheme(preference);
+  try {
+    localStorage.setItem("ghstreak.theme", preference);
+  } catch {
+    // Keep the selection for this page when storage is blocked.
+  }
+});
+
 const install = document.querySelector("#install");
 const command = install.querySelector("code");
 const feedback = document.querySelector("#feedback");
