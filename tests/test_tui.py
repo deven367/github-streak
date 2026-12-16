@@ -294,6 +294,87 @@ def test_scrub_and_hop_calendar(history, size):
     asyncio.run(exercise())
 
 
+@pytest.mark.parametrize("size", [(60, 27), (60, 20), (44, 27)])
+def test_calendar_navigation_keeps_layout_and_scroll_stable(history, monkeypatch, size):
+    clock = Mock()
+    clock.now.return_value.astimezone.return_value = NOW + DAY
+    monkeypatch.setattr("ghstreak.tui.datetime", clock)
+    history = replace(history, counts={TODAY - n * DAY: 12 for n in (1, 2, 6, 7, 8, 9)})
+
+    async def exercise():
+        app = StreakStudioApp(history, fetcher=Mock())
+        async with app.run_test(size=size) as pilot:
+            await pilot.press("2")
+            grid = app.calendar
+            scroll = app.query_one("#calendar")
+            inspector = app.query_one("#selected")
+            metrics = app.query_one("#metrics")
+            baseline = (grid.region, grid.viewport, inspector.region, metrics.region)
+            assert not scroll.show_vertical_scrollbar
+            assert scroll.scroll_y == 0
+
+            def assert_stable(expected_day, expected_glyph, expected_context):
+                assert app.state.cursor_date == expected_day
+                assert app.state.highlighted_run == app.state.insights.stats.current
+                assert (grid.region, grid.viewport, inspector.region, metrics.region) == baseline
+                assert not scroll.show_vertical_scrollbar
+                assert scroll.scroll_y == 0
+                assert inspector.content_size.height == 2
+                x = 4 + 2 * ((expected_day.toordinal() - grid.viewport[0]) // 7)
+                y = expected_day.toordinal() % 7 + 1
+                assert grid.render_line(y).crop(x, x + 1).text == expected_glyph
+                if size[0] >= 60:
+                    heading = inspector.render_line(0).text.strip()
+                    assert heading.endswith(expected_context) if expected_context else True
+
+            # Grey -> green -> green (down between consecutive green blocks) -> grey
+            await pilot.press("left")
+            await pilot.pause()
+            assert_stable(TODAY - 7 * DAY, "■", "day 3 of 4d streak")
+
+            await pilot.press("down")
+            await pilot.pause()
+            assert_stable(TODAY - 6 * DAY, "■", "day 4 of 4d streak")
+
+            await pilot.press("up", "right")
+            await pilot.pause()
+            assert_stable(TODAY, "■", "")
+
+            # Clicking a green block and jumping with `[` also keep layout steady
+            green_day = TODAY - 7 * DAY
+            gx = 4 + 2 * ((green_day.toordinal() - grid.viewport[0]) // 7)
+            gy = green_day.toordinal() % 7 + 1
+            assert await pilot.click("#heatmap", offset=(gx, gy))
+            await pilot.pause()
+            assert_stable(green_day, "■", "day 3 of 4d streak")
+
+            await pilot.press("right", "[")
+            await pilot.pause()
+            assert_stable(TODAY - DAY, "◆", "day 2 of 2d current streak")
+
+    asyncio.run(exercise())
+
+
+def test_calendar_up_down_keys_do_not_scroll_short_pane(history):
+    history = replace(history, counts={TODAY - n * DAY: 5 for n in (1, 2, 7, 8, 9)})
+
+    async def exercise():
+        app = StreakStudioApp(history, fetcher=Mock())
+        async with app.run_test(size=(80, 16)) as pilot:
+            await pilot.press("2")
+            await pilot.pause()
+            scroll = app.query_one("#calendar")
+            assert scroll.show_vertical_scrollbar
+            assert scroll.scroll_y == 0
+
+            await pilot.press("left", "down", "up", "up", "j", "k")
+            await pilot.pause()
+            assert app.state.cursor_date == TODAY - 8 * DAY
+            assert scroll.scroll_y == 0
+
+    asyncio.run(exercise())
+
+
 def test_mouse_tabs_rows_and_heatmap(history):
     async def exercise():
         app = StreakStudioApp(history, fetcher=Mock())

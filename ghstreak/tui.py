@@ -192,26 +192,30 @@ class TuiState:
         self._select_run(replacement or self.insights.stats.current or (runs[0] if runs else None))
         self.cursor_date = max(self.effective_window_start, min(history.today, self.cursor_date))
 
-    def describe_cursor_day(self) -> str:
+    def cursor_day_parts(self) -> tuple[str, str]:
         day = self.cursor_date
         count = self.history.counts.get(day, 0)
         label_day = f"{day:%a, %b} {day.day}, {day.year}"
         contribs = f"{count} {'contribution' if count == 1 else 'contributions'}"
-        description = f"{label_day} · {contribs}"
+        summary = f"{label_day} · {contribs}"
         match = self.run_for_date(day)
         if match is not None:
             run, index = match
             label = "current " if run == self.insights.stats.current else ""
-            return f"{description} · day {index} of {_run_days(run, self.insights)} {label}streak"
+            return summary, f"day {index} of {_run_days(run, self.insights)} {label}streak"
         if day == self.history.today and self.insights.stats.at_risk:
             seconds = self.insights.seconds_left_today
             suffix = f" ({format_countdown(seconds)} left)" if seconds is not None else ""
-            return f"{description} · at risk{suffix}"
+            return summary, f"at risk{suffix}"
         if day < self.history.today:
             for run in self.insights.runs:
                 if (day - run.end).days == 1:
-                    return f"{description} · broke {_run_days(run, self.insights)} streak"
-        return description
+                    return summary, f"broke {_run_days(run, self.insights)} streak"
+        return summary, ""
+
+    def describe_cursor_day(self) -> str:
+        summary, context = self.cursor_day_parts()
+        return f"{summary} · {context}" if context else summary
 
     def _reload(
         self,
@@ -564,7 +568,13 @@ class StreakStudioApp(App[int]):
     #calendar-title Static { width: auto; }
     #calendar-title .muted { dock: right; }
     #heatmap { height: 11; margin-top: 1; }
-    #selected { height: auto; padding: 0 1; margin-top: 1; }
+    #selected {
+        height: auto;
+        padding: 0 1;
+        margin-top: 1;
+        text-wrap: nowrap;
+        text-overflow: ellipsis;
+    }
     #metrics { height: 1; margin-top: 1; text-align: center; }
     #calendar.compact #calendar-card { padding: 0 1; }
     #calendar.compact #heatmap { height: 10; margin: 0; }
@@ -750,12 +760,11 @@ class StreakStudioApp(App[int]):
 
     def update_day(self) -> None:
         self.calendar.refresh()
-        self.query_one("#selected", Static).update(
-            Text.assemble(
-                ("SELECTED DAY\n", HEADING),
-                self.state.describe_cursor_day(),
-            )
-        )
+        summary, context = self.state.cursor_day_parts()
+        header: list[str | tuple[str, str]] = [("SELECTED DAY", HEADING)]
+        if context:
+            header.extend([(" · ", MUTED), context])
+        self.query_one("#selected", Static).update(Text.assemble(*header, "\n", summary))
 
     def _show_tab(self) -> None:
         tab = self.state.active_tab
@@ -820,6 +829,7 @@ class StreakStudioApp(App[int]):
         ):
             self.state.handle_key(key, fetcher=self.fetcher)
             self.update_day()
+            event.prevent_default()
             event.stop()
         elif self.state.active_tab == "insights" and key in ("j", "k"):
             self.state.handle_key(key, fetcher=self.fetcher)
