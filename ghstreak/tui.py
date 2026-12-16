@@ -469,6 +469,27 @@ class ContributionCalendar(Widget, can_focus=True):
             self.app.update_day()
 
 
+class DayInspector(Widget):
+    """Constant two-line selected-day summary that truncates cleanly at any width."""
+
+    def __init__(self, state: TuiState) -> None:
+        super().__init__(classes="card", id="selected")
+        self.state = state
+
+    def render(self) -> Text:
+        summary, context = self.state.cursor_day_parts()
+        header = Text("SELECTED DAY", HEADING)
+        if context:
+            header.append(" · ", MUTED)
+            header.append(context)
+        body = Text(summary)
+        width = self.content_size.width
+        if width > 0:
+            header.truncate(width, overflow="ellipsis")
+            body.truncate(width, overflow="ellipsis")
+        return Text("\n").join([header, body])
+
+
 class RunsCard(Vertical):
     """Fit the table once Textual has laid out this card, including after a tab change."""
 
@@ -568,17 +589,11 @@ class StreakStudioApp(App[int]):
     #calendar-title Static { width: auto; }
     #calendar-title .muted { dock: right; }
     #heatmap { height: 11; margin-top: 1; }
-    #selected {
-        height: auto;
-        padding: 0 1;
-        margin-top: 1;
-        text-wrap: nowrap;
-        text-overflow: ellipsis;
-    }
+    #selected { height: 4; padding: 0 1; margin-top: 1; }
     #metrics { height: 1; margin-top: 1; text-align: center; }
     #calendar.compact #calendar-card { padding: 0 1; }
     #calendar.compact #heatmap { height: 10; margin: 0; }
-    #calendar.compact #selected { border: none; margin: 0; padding: 0 1; }
+    #calendar.compact #selected { border: none; height: 2; margin: 0; padding: 0 1; }
     #calendar.compact #metrics { margin: 0; }
     .muted { color: #8b949e; }
     UserSwitcher { align: center middle; background: #010409 70%; }
@@ -614,6 +629,7 @@ class StreakStudioApp(App[int]):
             cursor_type="row", zebra_stripes=False, cursor_foreground_priority="renderable"
         )
         self.calendar = ContributionCalendar(self.state)
+        self.day_inspector = DayInspector(self.state)
         self.insights_card = InsightsCard(self.state)
 
     def compose(self) -> ComposeResult:
@@ -637,7 +653,7 @@ class StreakStudioApp(App[int]):
                     yield Static(Text("CONTRIBUTION CALENDAR", HEADING))
                     yield Static(Text("←↑↓→ move  ·  [ ] streak"), classes="muted")
                 yield self.calendar
-            yield Static(classes="card", id="selected")
+            yield self.day_inspector
             yield Static(id="metrics")
         yield Footer()
 
@@ -760,11 +776,7 @@ class StreakStudioApp(App[int]):
 
     def update_day(self) -> None:
         self.calendar.refresh()
-        summary, context = self.state.cursor_day_parts()
-        header: list[str | tuple[str, str]] = [("SELECTED DAY", HEADING)]
-        if context:
-            header.extend([(" · ", MUTED), context])
-        self.query_one("#selected", Static).update(Text.assemble(*header, "\n", summary))
+        self.day_inspector.refresh()
 
     def _show_tab(self) -> None:
         tab = self.state.active_tab

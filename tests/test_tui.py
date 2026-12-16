@@ -323,11 +323,17 @@ def test_calendar_navigation_keeps_layout_and_scroll_stable(history, monkeypatch
                 x = 4 + 2 * ((expected_day.toordinal() - grid.viewport[0]) // 7)
                 y = expected_day.toordinal() % 7 + 1
                 assert grid.render_line(y).crop(x, x + 1).text == expected_glyph
-                if size[0] >= 60:
-                    heading = inspector.render_line(0).text.strip()
-                    assert heading.endswith(expected_context) if expected_context else True
+                heading = inspector.render_line(0).text.strip()
+                if not expected_context:
+                    assert heading == "SELECTED DAY"
+                elif size[0] >= 60:
+                    assert heading == f"SELECTED DAY · {expected_context}"
+                else:
+                    assert heading.startswith("SELECTED DAY · ")
+                    if len(f"SELECTED DAY · {expected_context}") > inspector.content_size.width:
+                        assert heading.endswith("…")
 
-            # Grey -> green -> green (down between consecutive green blocks) -> grey
+            # At-risk today -> green -> green (down) -> plain grey -> today
             await pilot.press("left")
             await pilot.pause()
             assert_stable(TODAY - 7 * DAY, "■", "day 3 of 4d streak")
@@ -336,9 +342,13 @@ def test_calendar_navigation_keeps_layout_and_scroll_stable(history, monkeypatch
             await pilot.pause()
             assert_stable(TODAY - 6 * DAY, "■", "day 4 of 4d streak")
 
-            await pilot.press("up", "right")
+            await pilot.press("left")
             await pilot.pause()
-            assert_stable(TODAY, "■", "")
+            assert_stable(TODAY - 13 * DAY, "■", "")
+
+            await pilot.press("right", "up", "right")
+            await pilot.pause()
+            assert_stable(TODAY, "■", "at risk")
 
             # Clicking a green block and jumping with `[` also keep layout steady
             green_day = TODAY - 7 * DAY
@@ -367,10 +377,18 @@ def test_calendar_up_down_keys_do_not_scroll_short_pane(history):
             assert scroll.show_vertical_scrollbar
             assert scroll.scroll_y == 0
 
-            await pilot.press("left", "down", "up", "up", "j", "k")
-            await pilot.pause()
-            assert app.state.cursor_date == TODAY - 8 * DAY
-            assert scroll.scroll_y == 0
+            for key, offset in [
+                ("left", 7),
+                ("down", 6),
+                ("down", 5),
+                ("up", 6),
+                ("j", 5),
+                ("k", 6),
+            ]:
+                await pilot.press(key)
+                await pilot.pause()
+                assert app.state.cursor_date == TODAY - offset * DAY
+                assert scroll.scroll_y == 0
 
     asyncio.run(exercise())
 
